@@ -1,0 +1,22 @@
+# Core
+numpy
+python-dotenv
+sentence-transformers        # reference embedder (all-MiniLM-L6-v2); pulls torch + transformers
+
+# Vector backends
+psycopg[binary]              # pgvector (PostgreSQL)
+qdrant-client                # Qdrant
+chromadb                     # ChromaDB
+
+# Graph backends
+neo4j                        # Neo4j driver
+networkx                     # in-memory graph backend (no server)
+
+# LLM (OpenAI-compatible: Ollama / vLLM / OpenAI)
+openai
+
+# Datasets (HotpotQA, Natural Questions) — one-time download
+datasets
+
+# Dev / test
+pytest

@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+.venv/
+.env
+data/*.jsonl
+data/*_questions.json
+data/qdrant/
+data/chroma/
+data/*.pkl
+results/
+.pytest_cache/
