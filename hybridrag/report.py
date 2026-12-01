@@ -86,33 +86,42 @@ def _recall(rows, key) -> str:
 
 
 def _router_section(rows, config) -> str:
-    by_key: Dict[tuple, float] = {}
+    # Key per (vector_backend, llm, question) — NOT including graph_backend, so a question's
+    # vector/graph/hybrid scores all live under the same key and the oracle (best mode per
+    # question) is a true upper bound. Graph-dependent modes are collapsed to their best
+    # graph-backend score for that mode/question, so oracle >= any single strategy.
+    by_mode: Dict[tuple, Dict[str, float]] = defaultdict(dict)
     routed: Dict[tuple, str] = {}
-    keys = set()
     for r in rows:
         s = _primary(r)
         if s != s:
             continue
-        k = (r.get("vector_backend"), r.get("graph_backend"), r.get("llm_model"), r.get("question_id"))
-        by_key[k + (r.get("mode"),)] = s
-        keys.add(k)
+        k = (r.get("vector_backend"), r.get("llm_model"), r.get("question_id"))
+        mode = r.get("mode")
+        # keep the best score for this (key, mode) across graph backends
+        prev = by_mode[k].get(mode)
+        by_mode[k][mode] = s if prev is None else max(prev, s)
         if r.get("routed_mode"):
             routed[k] = r.get("routed_mode")
-    present = [m for m in RETRIEVAL_MODES if any(kk[-1] == m for kk in by_key)]
+
+    keys = list(by_mode.keys())
+    present = [m for m in RETRIEVAL_MODES if any(m in by_mode[k] for k in keys)]
     oracle_vals = []
     for k in keys:
-        cand = [by_key[k + (m,)] for m in present if k + (m,) in by_key]
+        cand = [by_mode[k][m] for m in present if m in by_mode[k]]
         if cand:
             oracle_vals.append(max(cand))
     oracle = _avg(oracle_vals) if oracle_vals else float("nan")
     out = ["\n## Router analysis\n", f"- Router: **{config.router}**\n",
            "\n### Static baselines vs oracle\n", "| strategy | avg F1 |\n|---|---|\n"]
     for m in present:
-        vals = [by_key[k + (m,)] for k in keys if k + (m,) in by_key]
+        vals = [by_mode[k][m] for k in keys if m in by_mode[k]]
         out.append(f"| always-{m} | {_fmt(_avg(vals))} |\n")
     out.append(f"| **oracle** | **{_fmt(oracle)}** |\n")
     if config.router in ("rules", "llm") and routed:
-        rvals = [by_key[k + (routed[k],)] for k in routed if k + (routed[k],) in by_key]
+        # Router score = the chosen mode's score per question (over the same keys), so it is
+        # directly comparable to the oracle and regret = oracle - router is always >= 0.
+        rvals = [by_mode[k][routed[k]] for k in routed if routed[k] in by_mode.get(k, {})]
         rscore = _avg(rvals) if rvals else float("nan")
         regret = oracle - rscore if (oracle == oracle and rscore == rscore) else float("nan")
         out.append(f"\n### Router ({config.router}) performance\n")

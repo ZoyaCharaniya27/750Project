@@ -131,6 +131,36 @@ def test_router_rules_maps_types():
 
 
 # ---- stats ----
+def test_router_oracle_is_upper_bound_and_regret_nonnegative():
+    """Oracle must be >= every static mode and >= the router, so regret >= 0."""
+    import re
+    from hybridrag.config import BenchConfig
+    from hybridrag.report import _router_section
+
+    def row(mode, qid, f1, routed="", gb=""):
+        return {"vector_backend": "pgvector", "graph_backend": gb, "mode": mode,
+                "llm_model": "m", "question_id": qid, "routed_mode": routed,
+                "token_f1": f1, "exact_match": 0.0}
+
+    # Router picks a suboptimal mode on q2 (picks vector 0.1 when graph 0.9 is best).
+    rows = [
+        row("vector", "q1", 0.8, routed="vector"), row("graph", "q1", 0.2, gb="networkx"),
+        row("hybrid", "q1", 0.5, gb="networkx"),
+        row("vector", "q2", 0.1, routed="vector"), row("graph", "q2", 0.9, gb="networkx"),
+        row("hybrid", "q2", 0.6, gb="networkx"),
+    ]
+    cfg = BenchConfig(dataset="x", questions_path="", vector_backends=["pgvector"],
+                      graph_backends=["networkx"], llms=["m"], modes=["vector", "graph", "hybrid"],
+                      router="rules")
+    md = _router_section(rows, cfg)
+    oracle = float(re.search(r"oracle\*\* \| \*\*([\d.]+)", md).group(1))
+    regret = float(re.search(r"Regret \(oracle - router\): ([-\d.]+)", md).group(1))
+    # oracle = mean(max per q) = mean(0.8, 0.9) = 0.85; router = mean(0.8, 0.1) = 0.45
+    assert abs(oracle - 0.85) < 1e-6
+    assert regret >= 0.0
+    assert abs(regret - 0.40) < 1e-6
+
+
 def test_bootstrap_and_mcnemar():
     m, lo, hi = bootstrap_ci([1.0, 1.0, 0.0, 1.0], resamples=500)
     assert abs(m - 0.75) < 1e-9 and lo <= m <= hi
