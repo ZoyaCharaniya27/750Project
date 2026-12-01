@@ -7,6 +7,14 @@ import logging
 import os
 import sys
 
+# Load .env (DATABASE_URL, NEO4J_*, LLM endpoint) before anything reads os.getenv.
+try:
+    from dotenv import load_dotenv
+
+    load_dotenv()
+except ImportError:
+    pass
+
 from hybridrag.config import resolve_config
 from hybridrag.datasets.loader import prepare_dataset
 from hybridrag.runner import run_benchmark
